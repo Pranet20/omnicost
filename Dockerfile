@@ -1,12 +1,12 @@
 # Dockerfile
 # Stage 1: Build the React Application
-FROM node:20-alpine as builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
 # This compiles our TypeScript and Tailwind into pure, minified browser assets
-RUN npm run build 
+RUN npm run build
 
 # Stage 2: Serve with Nginx
 FROM nginx:alpine
