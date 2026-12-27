@@ -1,40 +1,52 @@
-# .github/workflows/ci.yml
-name: OmniCost Enterprise Pipeline
+name: OmniCost CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 20
-        cache: 'npm'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
 
-    - name: Install Dependencies
-      run: npm install
+      - name: Install locked dependencies
+        run: npm ci
 
-    - name: TypeScript Type Check
-      run: npx tsc --noEmit
+      - name: Build and type-check
+        run: npm run build
 
-    - name: Install Playwright Browsers
-      run: npx playwright install chromium --with-deps
+      - name: Run unit tests
+        run: npm run test:unit
 
-    - name: Run Unit Tests (Vitest)
-      run: npx vitest run --project=unit
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
 
-    - name: Build Production Assets
-      run: npm run build
+      - name: Run end-to-end tests
+        run: npm run test:e2e
 
-    - name: Verify Docker Build
-      run: docker build -t omnicost:latest .
+      - name: Upload browser test diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify Docker build
+        run: docker build -t omnicost:ci .
