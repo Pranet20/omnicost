@@ -34,3 +34,19 @@ test.describe('OmniCost critical workflows', () => {
     await expect(page.getByRole('heading', { name: 'Platform Observability Overview' })).toBeVisible();
   });
 });
+
+test('reject unrelated data and preview a corrected import before applying it', async ({ page }) => {
+  await page.getByText('Import Data', { exact: true }).first().click();
+  const file = page.locator('input[type=file][accept=".json,.csv"]');
+  const upload = (csv: string) => file.setInputFiles({
+    name: 'usage.csv', mimeType: 'text/csv', buffer: Buffer.from(csv),
+  });
+  await upload('foo,bar\nx,y');
+  const apply = page.getByRole('button', { name: /Import Dataset/ });
+  await expect(apply).toBeDisabled();
+  await upload('name,hourlyCost\nexample-instance,0.25');
+  await expect(page.getByText(/example-instance.*180.00/)).toBeVisible();
+  await apply.click();
+  await expect(page.getByText("Imported snapshot · simulation paused")).toBeVisible();
+  await expect(page.getByText('example-instance', { exact: true }).first()).toBeVisible();
+});

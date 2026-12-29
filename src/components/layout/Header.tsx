@@ -34,6 +34,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenImporter, onTriggerSpike }) => {
+  const imported = useStore((state) => state.imported);
   const resources = useStore((state) => state.resources);
   const auditLogs = useStore((state) => state.auditLogs);
   const rawAlerts = useStore((state) => state.alerts);
@@ -71,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenImporter, on
         <div className="flex items-center gap-2 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-xs font-semibold text-emerald-400">
           <span className="w-2 h-2 bg-emerald-400 rounded-full animate-ping" />
           <Activity className="w-3.5 h-3.5" />
-          <span>Worker Stream: Live (2s)</span>
+          <span>{imported ? 'Imported snapshot · simulation paused' : 'Worker Stream: Live (2s)'}</span>
         </div>
 
         <div className="hidden md:flex items-center gap-2 px-3 py-1 bg-slate-800/90 border border-slate-700 rounded-lg text-xs text-slate-300">

@@ -14,7 +14,11 @@ describe('cost import', () => {
       name: `O'Brien, "west"\ncluster`, hourlyCost: 0.25
     });
   });
-  it.each(['name,rate\n"unterminated,1', 'name,rate\nx,1usd', 'name,rate\nx,Infinity',
+  it('estimates only from an explicit rate and rejects partial batches', () => {
+    expect(parseImportedData('name,rate\nx,0.25', 'a.csv').resources[0].totalSpend).toBe(180);
+    expect(parseImportedData('[{"name":"x","hourlyCost":1},{}]', 'a.json').resources).toEqual([]);
+  });
+  it.each(['{}', 'foo,bar\nx,y', 'name,rate\nx,', '{"name":"x"}', 'name,rate\n"unterminated,1', 'name,rate\nx,1usd', 'name,rate\nx,Infinity',
     'name,rate\nx', 'name,name\na,b', '[]', '[null]'])('rejects malformed input %s', input => {
     expect(parseImportedData(input, 'data.csv').success).toBe(false);
   });

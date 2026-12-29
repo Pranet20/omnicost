@@ -31,6 +31,7 @@ export const getFilteredResources = (resources: OmniResource[], activeTenantId: 
 export type ThemeMode = 'DARK' | 'LIGHT' | 'COLORBLIND';
 
 interface AppState {
+  imported: boolean;
   resources: OmniResource[];
   alerts: Alert[];
   auditLogs: AuditLog[];
@@ -43,7 +44,7 @@ interface AppState {
   activeTenantId: string | 'ALL';
   isAudioMuted: boolean;
 
-  setInitialResources: (resources: OmniResource[]) => void;
+  setInitialResources: (resources: OmniResource[], imported?: boolean) => void;
   processTelemetry: (payload: TelemetryTickPayload) => void;
   remediateResource: (
     resourceId: string, 
@@ -158,6 +159,7 @@ const DEFAULT_RULES: RuleConfiguration[] = [
 ];
 
 export const useStore = create<AppState>((set, get) => ({
+  imported: false,
   resources: [],
   alerts: [],
   auditLogs: loadSavedAuditLogs(),
@@ -170,7 +172,7 @@ export const useStore = create<AppState>((set, get) => ({
   activeTenantId: loadSavedTenant(),
   isAudioMuted: loadSavedAudioMute(),
 
-  setInitialResources: (resources) => set({ resources }),
+  setInitialResources: (resources, imported = false) => set({ resources, imported }),
 
   syncLiveExchangeRates: async () => {
     set({ isForexLoading: true });
@@ -179,6 +181,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   processTelemetry: (payload) => set((state) => {
+    if (state.imported) return state;
     if (!payload || !payload.updates) return state;
 
     const newAlerts = [...state.alerts];
