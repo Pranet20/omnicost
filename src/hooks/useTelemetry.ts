@@ -25,6 +25,7 @@ export function useTelemetry() {
   const workerRef = useRef<Worker | null>(null);
   const setInitialResources = useStore((state) => state.setInitialResources);
   const processTelemetry = useStore((state) => state.processTelemetry);
+  const imported = useStore((state) => state.imported);
   const resources = useStore((state) => state.resources);
 
   // 1. Initialize 5,000+ mock records into Zustand store on first load
@@ -37,7 +38,7 @@ export function useTelemetry() {
 
   // 2. Instantiate and manage Web Worker life-cycle
   useEffect(() => {
-    if (resources.length === 0) return;
+    if (imported || resources.length === 0) return;
 
     // Instantiate Web Worker off the main thread using Vite's worker loader
     const worker = new Worker(new URL('../workers/telemetry.worker.ts', import.meta.url), {
@@ -66,7 +67,7 @@ export function useTelemetry() {
       worker.terminate();
       workerRef.current = null;
     };
-  }, [resources.length > 0]); // Re-run once initial resources load
+  }, [resources.length > 0, imported]); // Re-run once initial resources load
 
   // Return trigger function for manual anomaly injection (e.g. testing Kill Switch)
   const triggerSpike = (resourceId?: string) => {

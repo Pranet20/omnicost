@@ -24,7 +24,7 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
     success?: boolean;
     count?: number;
     error?: string;
-    previewCount?: number;
+    preview?: string[];
   }>({});
   const [rawText, setRawText] = useState<string | null>(null);
 
@@ -74,7 +74,9 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
         setParseStatus({
           success: true,
           count: result.count,
-          previewCount: Math.min(result.count, 5)
+          preview: result.resources.slice(0, 5).map(r =>
+            r.name + ' · $' + r.hourlyCost.toFixed(4) + '/h · $' + r.totalSpend.toFixed(2)
+          )
         });
       } else {
         setParseStatus({
@@ -92,7 +94,7 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
 
     const result = parseImportedData(rawText, fileName);
     if (result.success && result.resources.length > 0) {
-      setInitialResources(result.resources);
+      setInitialResources(result.resources, true);
       onClose();
     }
   };
@@ -104,7 +106,7 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6 relative overflow-hidden"
+          className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6 relative max-h-[90dvh] overflow-y-auto"
         >
           <div className="flex justify-between items-start pb-4 border-b border-slate-800">
             <div className="flex items-center gap-3">
@@ -150,7 +152,7 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
               className="hidden"
             />
 
-            <FileText className="w-10 h-10 text-indigo-400 animate-bounce" />
+            <FileText className="w-10 h-10 text-indigo-400 motion-safe:animate-bounce" />
 
             <div>
               <p className="font-bold text-white text-sm">
@@ -170,6 +172,14 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
                 <span>Parsed {parseStatus.count} valid billing line items successfully!</span>
               </div>
               <span className="text-emerald-400 font-mono font-semibold">Ready to Import</span>
+            </div>
+          )}
+
+          {parseStatus.preview && (
+            <div role="status" className="text-xs text-slate-200 space-y-2">
+              <strong>Preview · first {parseStatus.preview.length} resources</strong>
+              <ul>{parseStatus.preview.map((row, i) => <li className="break-words" key={i}>{row}</li>)}</ul>
+              <p>Missing spend uses 720 hours at the supplied rate. Import replaces the current resource list. Usage metrics may be simulated.</p>
             </div>
           )}
 
