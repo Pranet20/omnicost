@@ -28,6 +28,16 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
   }>({});
   const [rawText, setRawText] = useState<string | null>(null);
 
+  const active = useRef<FileReader | null>(null);
+  React.useEffect(() => {
+    if (!isOpen) {
+      setFileName(null);
+      setRawText(null);
+      setParseStatus({});
+    }
+    return () => active.current?.abort();
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -47,9 +57,14 @@ export const DataImporterModal: React.FC<DataImporterModalProps> = ({ isOpen, on
   };
 
   const processFile = (file: File) => {
+    active.current?.abort();
+    setRawText(null);
+    setParseStatus({});
     setFileName(file.name);
     const reader = new FileReader();
 
+    active.current = reader;
+    reader.onerror = () => setParseStatus({ success: false, error: 'Could not read that file. Choose another file.' });
     reader.onload = (event) => {
       const content = event.target?.result as string;
       setRawText(content);

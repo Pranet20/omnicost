@@ -19,11 +19,14 @@ export function parseImportedData(rawContent: string, fileName: string): ImportR
   }
 
   // Attempt JSON parsing
-  if (fileName.endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{')) {
+  if (fileName.toLowerCase().endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed);
       const items = Array.isArray(parsed) ? parsed : [parsed];
 
+      if (!items.length || items.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+        throw new Error('Expected one or more resource objects.');
+      }
       const validResources: OmniResource[] = items.map((item, idx) => normalizeResourceItem(item, idx));
       return { success: true, resources: validResources, count: validResources.length };
     } catch (e: any) {
@@ -33,50 +36,57 @@ export function parseImportedData(rawContent: string, fileName: string): ImportR
 
   // Attempt CSV parsing
   try {
-    const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 2) {
-      return { success: false, resources: [], error: 'CSV file must contain a header row and at least one data row.', count: 0 };
+    const [head, ...rows] = csvRows(trimmed);
+    if (!head || !rows.length) throw new Error('Include a header and at least one resource.');
+    const headers = head.map(value => value.trim().toLowerCase());
+    if (headers.some(h => !h) || new Set(headers).size !== headers.length) {
+      throw new Error('Headers must be unique and non-empty.');
     }
-
-    const headers = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
-    const resources: OmniResource[] = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const row = parseCSVLine(lines[i]);
-      if (row.length === 0) continue;
-
-      const rowObj: Record<string, string> = {};
-      headers.forEach((h, colIdx) => {
-        rowObj[h] = row[colIdx] ? row[colIdx].trim() : '';
-      });
-
-      resources.push(normalizeResourceFromCSV(rowObj, i));
-    }
-
+    const resources = rows.map((row, index) => {
+      if (row.length !== headers.length) throw new Error(`Check the column count in record ${index + 1}.`);
+      const fields = Object.fromEntries(headers.map((name, col) => [name, row[col].trim()]));
+      return normalizeResourceFromCSV(fields, index + 1);
+    });
     return { success: true, resources, count: resources.length };
   } catch (e: any) {
     return { success: false, resources: [], error: `CSV Parse Error: ${e.message}`, count: 0 };
   }
 }
 
-function parseCSVLine(line: string): string[] {
-  const values: string[] = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"' || char === "'") {
-      inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
-      values.push(current);
-      current = '';
-    } else {
-      current += char;
-    }
+function csvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  let closed = false;
+  for (let i = 0; i <= text.length; i++) {
+    const char = text[i] ?? '\n';
+    if (quoted) {
+      if (char !== '"') field += char;
+      else if (text[i + 1] === '"') { field += '"'; i++; }
+      else { quoted = false; closed = true; }
+    } else if (char === ',' || char === '\r' || char === '\n') {
+      row.push(field);
+      field = '';
+      closed = false;
+      if (char !== ',') {
+        if (row.some(value => value.trim())) rows.push(row);
+        row = [];
+      }
+    } else if (!field && !closed && char === '"') quoted = true;
+    else if (closed && char.trim()) throw new Error('Unexpected text after a closing quote.');
+    else field += char;
   }
-  values.push(current);
-  return values;
+  if (quoted) throw new Error('Unclosed quoted field.');
+  return rows;
+}
+
+function amount(value: unknown, fallback: number): number {
+  if (value == null || (typeof value === 'string' && !value.trim())) return fallback;
+  if ((typeof value !== 'number' && typeof value !== 'string') || !Number.isFinite(Number(value))) {
+    throw new Error('Costs must be finite numbers.');
+  }
+  return Number(value);
 }
 
 function normalizeResourceItem(item: any, idx: number): OmniResource {
@@ -85,8 +95,8 @@ function normalizeResourceItem(item: any, idx: number): OmniResource {
   const provider: Provider = (item.provider?.toUpperCase() || 'AWS') as Provider;
   const status: ResourceStatus = (item.status?.toUpperCase() || 'ACTIVE') as ResourceStatus;
   const costCenter: CostCenter = (item.costCenter?.toUpperCase() || 'ENGINEERING') as CostCenter;
-  const hourlyCost = Number(item.hourlyCost) || 0.45;
-  const totalSpend = Number(item.totalSpend) || Number((hourlyCost * 720).toFixed(2));
+  const hourlyCost = amount(item.hourlyCost, 0.45);
+  const totalSpend = amount(item.totalSpend, Number((hourlyCost * 720).toFixed(2)));
   const region = item.region || 'us-east-1';
   const tags = typeof item.tags === 'object' && item.tags !== null ? item.tags : { Environment: 'Custom', Owner: 'Import' };
   const type = item.type === 'LLM' || ['OPENAI', 'ANTHROPIC', 'COHERE', 'MISTRAL'].includes(provider) ? 'LLM' : 'CLOUD';
@@ -145,8 +155,8 @@ function normalizeResourceFromCSV(row: Record<string, string>, idx: number): Omn
   const status: ResourceStatus = (['ACTIVE', 'IDLE', 'CRITICAL', 'THROTTLED', 'TERMINATED'].includes((row['status'] || '').toUpperCase()) ? row['status'].toUpperCase() : 'ACTIVE') as ResourceStatus;
   const costCenter: CostCenter = (['ENGINEERING', 'DATA_SCIENCE', 'PRODUCT', 'MARKETING', 'RESEARCH'].includes((row['costcenter'] || '').toUpperCase()) ? row['costcenter'].toUpperCase() : 'ENGINEERING') as CostCenter;
 
-  const hourlyCost = parseFloat(row['hourlycost'] || row['rate'] || row['cost'] || '0.50') || 0.50;
-  const totalSpend = parseFloat(row['totalspend'] || row['spend'] || row['total'] || '360.00') || 360.00;
+  const hourlyCost = amount(row['hourlycost'] || row['rate'] || row['cost'], 0.50);
+  const totalSpend = amount(row['totalspend'] || row['spend'] || row['total'], 360);
 
   return normalizeResourceItem({
     id: row['id'] || `csv-${Date.now()}-${idx}`,
