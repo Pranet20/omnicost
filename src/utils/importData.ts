@@ -91,12 +91,15 @@ function amount(value: unknown, fallback: number): number {
 
 function normalizeResourceItem(item: any, idx: number): OmniResource {
   const id = item.id || `custom-res-${Date.now()}-${idx}`;
-  const name = item.name || `Custom Resource ${idx + 1}`;
+  if (typeof item.name !== 'string' || !item.name.trim()) throw new Error('Each resource needs a name.');
+  const name = item.name.trim();
   const provider: Provider = (item.provider?.toUpperCase() || 'AWS') as Provider;
   const status: ResourceStatus = (item.status?.toUpperCase() || 'ACTIVE') as ResourceStatus;
   const costCenter: CostCenter = (item.costCenter?.toUpperCase() || 'ENGINEERING') as CostCenter;
-  const hourlyCost = amount(item.hourlyCost, 0.45);
+  const hourlyCost = amount(item.hourlyCost, NaN);
+  if (!Number.isFinite(hourlyCost)) throw new Error('Include hourlyCost (CSV also accepts rate or cost).');
   const totalSpend = amount(item.totalSpend, Number((hourlyCost * 720).toFixed(2)));
+  if (!Number.isFinite(totalSpend)) throw new Error('Spend exceeds supported range.');
   const region = item.region || 'us-east-1';
   const tags = typeof item.tags === 'object' && item.tags !== null ? item.tags : { Environment: 'Custom', Owner: 'Import' };
   const type = item.type === 'LLM' || ['OPENAI', 'ANTHROPIC', 'COHERE', 'MISTRAL'].includes(provider) ? 'LLM' : 'CLOUD';
@@ -148,15 +151,15 @@ function normalizeResourceItem(item: any, idx: number): OmniResource {
 }
 
 function normalizeResourceFromCSV(row: Record<string, string>, idx: number): OmniResource {
-  const name = row['name'] || row['resourcename'] || row['asset'] || `CSV Resource ${idx}`;
+  const name = row['name'] || row['resourcename'] || row['asset'];
   const providerRaw = (row['provider'] || row['vendor'] || 'AWS').toUpperCase();
   const isLLM = ['OPENAI', 'ANTHROPIC', 'COHERE', 'MISTRAL'].includes(providerRaw) || (row['type'] || '').toUpperCase() === 'LLM';
   const provider: Provider = (['AWS', 'GCP', 'AZURE', 'OPENAI', 'ANTHROPIC', 'COHERE', 'MISTRAL'].includes(providerRaw) ? providerRaw : 'AWS') as Provider;
   const status: ResourceStatus = (['ACTIVE', 'IDLE', 'CRITICAL', 'THROTTLED', 'TERMINATED'].includes((row['status'] || '').toUpperCase()) ? row['status'].toUpperCase() : 'ACTIVE') as ResourceStatus;
   const costCenter: CostCenter = (['ENGINEERING', 'DATA_SCIENCE', 'PRODUCT', 'MARKETING', 'RESEARCH'].includes((row['costcenter'] || '').toUpperCase()) ? row['costcenter'].toUpperCase() : 'ENGINEERING') as CostCenter;
 
-  const hourlyCost = amount(row['hourlycost'] || row['rate'] || row['cost'], 0.50);
-  const totalSpend = amount(row['totalspend'] || row['spend'] || row['total'], 360);
+  const hourlyCost = row['hourlycost'] || row['rate'] || row['cost'];
+  const totalSpend = row['totalspend'] || row['spend'] || row['total'];
 
   return normalizeResourceItem({
     id: row['id'] || `csv-${Date.now()}-${idx}`,
